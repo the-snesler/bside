@@ -32,6 +32,7 @@ import { handleSkillsRequest } from "@/lib/background/skills";
 import { handleInstructionsRequest, handleSiteNotesRequest } from "@/lib/background/instructions";
 import { listMemories, writeMemory } from "@/lib/background/memory";
 import { buildAskContext } from "@/lib/domain/ask";
+import { DEFAULT_MODEL_ID } from "@/lib/providers/openai-models";
 
 type ProviderUsage = NonNullable<Extract<ScriptedProviderEvent, { type: "turn.completed" }>["usage"]>;
 
@@ -2828,7 +2829,7 @@ describe("BackgroundRuntime: sessions", () => {
     expect(sessions.map((session) => [session.id, session.title, session.itemCount])).toEqual([
       [empty, "First question", 2],
     ]);
-    expect(sessions[0]?.lastModelId).toBe("gpt-5.6-terra");
+    expect(sessions[0]?.lastModelId).toBe(DEFAULT_MODEL_ID);
     expect((await listSessions()).map((session) => session.id)).toContain(fresh.id);
   });
 
@@ -3570,7 +3571,7 @@ describe("BackgroundRuntime: usage visibility", () => {
     expect(items.map((item) => item.kind)).toEqual(["message", "tool-call", "tool-result", "message", "run-digest", "run-usage"]);
     const runId = port.received.find((event) => event.type === "run.started")!.runId!;
     const expected = {
-      version: 1, runId, billing: "api-key", modelId: "gpt-5.6-terra", responses: 2,
+      version: 1, runId, billing: "api-key", modelId: DEFAULT_MODEL_ID, responses: 2,
       input: 1000, cacheRead: 896, cacheWrite: 100, output: 150, reasoning: 40, costUsd: expect.closeTo(0.004, 10),
     };
     expect(items.at(-1)).toEqual({ id: `usage-${runId}`, kind: "run-usage", usage: expected, at: expect.any(Number) });

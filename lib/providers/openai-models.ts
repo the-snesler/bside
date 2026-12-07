@@ -32,7 +32,7 @@ export const OPENAI_PROVIDER = {
   models: [],
 } as const satisfies ProviderDefinition;
 
-export const DEFAULT_MODEL_ID = "gpt-5.6-terra";
+export const DEFAULT_MODEL_ID = "gpt-6.1-terra";
 
 /** Conservative window for a model Pi's catalog does not list; it only decides when history is summarized. */
 export const DEFAULT_CONTEXT_WINDOW = 128_000;

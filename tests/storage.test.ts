@@ -41,6 +41,7 @@ import {
 import { titleFromPrompt, type ConversationItem } from "@/lib/domain/conversation";
 import { EMPTY_USAGE, type RunUsageV1 } from "@/lib/domain/usage";
 import type { RunCheckpointV3 } from "@/lib/storage";
+import { DEFAULT_MODEL_ID } from "@/lib/providers/openai-models";
 
 const message = (id: string, text = id): ConversationItem => ({ id, kind: "message", role: "assistant", text, at: 1 });
 const prompt = (id: string, text: string): ConversationItem => ({ id, kind: "message", role: "user", text, context: null, at: 1 });
@@ -67,7 +68,7 @@ describe("storage: defaults", () => {
     expect(settings).toEqual({
       version: 1,
       providerId: "openai",
-      modelId: "gpt-5.6-terra",
+      modelId: DEFAULT_MODEL_ID,
       reasoningEffort: "medium",
     });
   });
@@ -97,7 +98,7 @@ describe("storage: malformed-version rejection", () => {
     await browser.storage.local.set({ appSettings: { version: 2, providerId: "openai" } });
     const settings = await getAppSettings();
     expect(settings.version).toBe(1);
-    expect(settings.modelId).toBe("gpt-5.6-terra");
+    expect(settings.modelId).toBe(DEFAULT_MODEL_ID);
     // Corrupt value is repaired in place, not just masked on read.
     const raw = await browser.storage.local.get("appSettings");
     expect(raw.appSettings).toEqual(settings);
