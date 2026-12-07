@@ -115,7 +115,7 @@ describe("Prompt caching through the real Pi Responses transport", () => {
 
     expect(bodies[0]).toMatchObject({ prompt_cache_key: "default", store: false, parallel_tool_calls: true });
     for (const field of ["prompt_cache_retention", "prompt_cache_options"]) expect(bodies[0]).not.toHaveProperty(field);
-    expect(headers[0]?.get("session_id")).toBe("default");
+    expect(headers[0]?.get("session-id")).toBe("default");
     expect(bodies[1]).not.toHaveProperty("prompt_cache_key");
     expect(done.usage).toMatchObject({ input: 464, cacheRead: 1536, output: 5 });
   });

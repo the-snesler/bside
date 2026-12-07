@@ -6,7 +6,7 @@
  */
 
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { Api, AssistantMessage, ImageContent, Message, Model, TextContent, Tool, TSchema } from "@earendil-works/pi-ai";
+import type { Api, AssistantMessage, ImageContent, Message, Model, TextContent, Tool } from "@earendil-works/pi-ai";
 import type { SidebarHub } from "@/lib/background/sidebar-hub";
 import type { TabController } from "@/lib/background/tab-controller";
 import { HELP_KINDS, MAX_HELP_REASON_CHARS, type ContextArtifact, type HelpKind, type JsonValue, type ToolCall, type ToolResult } from "@/lib/domain/tools";
@@ -433,12 +433,12 @@ export class AgentLoop {
     this.#sidebarHub.publishRunEvent(params.runId, "tool.result", { callId: call.id, result: persistedResult, ...(memory.length ? { memory } : {}) });
   }
 
-  #createTools(params: AgentLoopParams): AgentTool<TSchema, { toolResult: ToolResult }>[] {
-    const builtIn: AgentTool<TSchema, { toolResult: ToolResult }>[] = AGENT_TOOLS.map((definition) => ({
+  #createTools(params: AgentLoopParams): AgentTool<object, { toolResult: ToolResult }>[] {
+    const builtIn: AgentTool<object, { toolResult: ToolResult }>[] = AGENT_TOOLS.map((definition) => ({
       name: definition.name,
       label: definition.name,
       description: definition.description,
-      parameters: definition.parameters as TSchema,
+      parameters: definition.parameters as object,
       constrainedSampling: { type: "json_schema", strict: "require" },
       executionMode: "sequential",
       execute: async (callId, args, signal) => {
@@ -450,11 +450,11 @@ export class AgentLoop {
       },
     }));
     // Sent non-strict: strict mode would make optional parameters required and nullable, which MCP servers do not expect.
-    const mcp: AgentTool<TSchema, { toolResult: ToolResult }>[] = (params.mcp?.tools ?? []).map((definition) => ({
+    const mcp: AgentTool<object, { toolResult: ToolResult }>[] = (params.mcp?.tools ?? []).map((definition) => ({
       name: definition.name,
       label: definition.name,
       description: definition.description,
-      parameters: definition.parameters as unknown as TSchema,
+      parameters: definition.parameters as object,
       constrainedSampling: false,
       executionMode: "sequential",
       execute: async (callId, args, signal) => {

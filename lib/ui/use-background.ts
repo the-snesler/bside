@@ -34,7 +34,7 @@ import type { Conversation, ConversationItem, ConversationSummary } from "@/lib/
 import type { AppSettingsV1 } from "@/lib/domain/provider";
 import type { PermissionMode } from "@/lib/domain/permissions";
 import type { TabMention } from "@/lib/protocol";
-import { OPENAI_PROVIDER } from "@/lib/providers/openai-models";
+import { DEFAULT_MODEL_ID, DEFAULT_REASONING_EFFORT, OPENAI_PROVIDER } from "@/lib/providers/openai-models";
 import { EMPTY_USAGE } from "@/lib/domain/usage";
 import { parseChatHash } from "@/lib/ui/chat-tab";
 import type { SiteNote } from "@/lib/domain/instructions";
@@ -211,7 +211,7 @@ const INITIAL_STATE: BackgroundState = {
   conversation: EMPTY_CONVERSATION,
   credential: { configured: false, maskedSuffix: null, chatgpt: { connected: false, email: null, signInAgain: false } },
   provider: OPENAI_PROVIDER,
-  settings: { version: 1, providerId: "openai", modelId: "gpt-5.6-terra", reasoningEffort: "medium" },
+  settings: { version: 1, providerId: "openai", modelId: DEFAULT_MODEL_ID, reasoningEffort: DEFAULT_REASONING_EFFORT },
   permissionMode: "ask",
   page: null,
   viewTabId: null,
