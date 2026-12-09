@@ -552,10 +552,14 @@ summary.trace__line:focus-visible .trace__chevron,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A long host shrinks with an ellipsis instead of pushing the chip past the composer. */
 .context-chip small {
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 60%;
   font-size: 11px;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .context-chip__action {
