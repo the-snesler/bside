@@ -14,7 +14,8 @@ describe("model catalog: reasoning efforts from Pi", () => {
   });
 
   it("knows the newest GPT-6.x models, with none only where the API accepts it", () => {
-    expect(describeModels([{ id: "gpt-6.2-sol", name: "GPT-6.2 Sol" }, { id: "gpt-6.2-astra", name: "GPT-6.2 Astra" }, { id: "gpt-6.1-terra", name: "GPT-6.1 Terra" }])).toEqual([
+    expect(describeModels([{ id: "gpt-6.3-astra", name: "GPT-6.3 Astra" }, { id: "gpt-6.2-sol", name: "GPT-6.2 Sol" }, { id: "gpt-6.2-astra", name: "GPT-6.2 Astra" }, { id: "gpt-6.1-terra", name: "GPT-6.1 Terra" }])).toEqual([
+      { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", reasoningEfforts: ["low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "medium" },
       { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", reasoningEfforts: ["low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "medium" },
       { id: "gpt-6.2-astra", name: "GPT-6.2 Astra", reasoningEfforts: ["low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "medium" },
       { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", reasoningEfforts: ["none", "low", "medium", "high", "xhigh", "max"], defaultReasoningEffort: "medium" },
