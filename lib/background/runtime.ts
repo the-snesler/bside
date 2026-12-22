@@ -1863,7 +1863,13 @@ export class BackgroundRuntime {
     try {
       let notice: string | null = null;
       if (request.type === "credentials.chatgpt.notice.dismiss") await clearChatGPTSignInNotice();
-      else if (request.type !== "credentials.openai.status") {
+      else if (request.type === "credentials.chatgpt.models.refresh") {
+        // Allowed during runs: it shares the single-flight token refresh and
+        // changes only the model list, which each run read when it started.
+        const added = await this.#chatgpt.refreshModels(AbortSignal.timeout(60_000));
+        notice = added.length ? `Model list updated. New: ${added.join(", ")}.` : "Model list is up to date.";
+        await this.#sidebarHub.broadcastSnapshot();
+      } else if (request.type !== "credentials.openai.status") {
         // Refused while any run exists, in any chat: every run shares the one
         // credential (and ChatGPT's token refresh), so changing or testing it
         // would pull authentication out from under runs in progress.

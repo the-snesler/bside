@@ -54,6 +54,7 @@ export function AccountPage({ app }: SettingsPageProps) {
             description={chatgpt?.connected ? `Connected${chatgpt.email ? ` as ${chatgpt.email}` : ""}.` : "Not connected."}
             control={chatgpt?.connected ? (
               <>
+                <button type="button" class="settings-button" disabled={saving} onClick={() => void performCredentialAction({ type: "credentials.chatgpt.models.refresh" })}>Refresh models</button>
                 <button type="button" class="settings-button" disabled={saving} onClick={() => void performCredentialAction({ type: "credentials.chatgpt.test" })}>Test connection</button>
                 <button type="button" class="settings-button" disabled={saving} onClick={() => void performCredentialAction({ type: "credentials.chatgpt.disconnect" })}>Disconnect</button>
               </>

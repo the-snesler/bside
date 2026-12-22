@@ -69,6 +69,19 @@ export class ChatGPTAuth {
     return (await getChatGPTCredential())?.models ?? null;
   }
 
+  /** Re-reads the account's model catalog and saves it; returns the names of models it did not list before. */
+  async refreshModels(signal: AbortSignal): Promise<string[]> {
+    await this.getAuth(signal);
+    return this.#operation(async () => {
+      const credential = this.#credential;
+      if (!credential) throw new ProviderStreamError("Sign in with ChatGPT in settings first.", "AUTHENTICATION");
+      const previous = new Set((await getChatGPTCredential())?.models.map((model) => model.id) ?? []);
+      const models = await this.#loadModels(credential.accessToken);
+      await this.#save(credential, models);
+      return models.filter((model) => !previous.has(model.id)).map((model) => model.name);
+    });
+  }
+
   async login(): Promise<void> {
     return this.#operation(async () => {
       const subdomain = new URL(this.#browser.getRedirectURL()).hostname.split(".")[0];
@@ -172,7 +185,8 @@ export class ChatGPTAuth {
       if (typeof token.id_token === "string") identity = await this.#verifyIdentity(token.id_token, current.clientId);
       if (identity.subject !== current.subject) throw new ProviderStreamError("ChatGPT refresh returned a different account. Reconnect in settings.", "AUTHENTICATION");
       const credential = this.#readTokens(token, { ...current, ...identity, idToken: typeof token.id_token === "string" ? token.id_token : current.idToken });
-      const models = (await getChatGPTCredential())!.models;
+      // The account's catalog can gain models after sign-in; a failed listing keeps the saved one.
+      const models = await this.#loadModels(credential.accessToken).catch(async () => (await getChatGPTCredential())!.models);
       await this.#save(credential, models);
       this.#credential = credential;
       return { providerId: "openai", method: "chatgpt", secret: credential.accessToken } as const;
