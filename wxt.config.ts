@@ -48,20 +48,37 @@ export default defineConfig({
   // must come only from scripts/source-submission.mjs's committed allowlist.
   zip: { zipSources: false },
   vite: () => ({
-    plugins: [preact(), Icons({ compiler: "jsx", jsx: "preact" }), lintCleanDependencies()],
+    plugins: [
+      preact(),
+      Icons({ compiler: "jsx", jsx: "preact" }),
+      lintCleanDependencies(),
+    ],
   }),
   manifest: {
-    browser_specific_settings: { gecko: {
-      id: "bside@tsuni.dev",
-      // Firefox's built-in data-transmission consent starts at desktop 140.
-      // Tasks can include sensitive page/account content: see docs/privacy.md.
-      strict_min_version: "140.0",
-      data_collection_permissions: { required: [
-        "authenticationInfo", "browsingActivity", "financialAndPaymentInfo",
-        "healthInfo", "locationInfo", "personalCommunications",
-        "personallyIdentifyingInfo", "searchTerms", "websiteActivity", "websiteContent",
-      ] },
-    }, gecko_android: { strict_min_version: "142.0" } },
+    description: "A sidebar for ChatGPT that can operate your tabs.",
+    browser_specific_settings: {
+      gecko: {
+        id: "bside@tsuni.dev",
+        // Firefox's built-in data-transmission consent starts at desktop 140.
+        // Tasks can include sensitive page/account content: see docs/privacy.md.
+        strict_min_version: "140.0",
+        data_collection_permissions: {
+          required: [
+            "authenticationInfo",
+            "browsingActivity",
+            "financialAndPaymentInfo",
+            "healthInfo",
+            "locationInfo",
+            "personalCommunications",
+            "personallyIdentifyingInfo",
+            "searchTerms",
+            "websiteActivity",
+            "websiteContent",
+          ],
+        },
+      },
+      gecko_android: { strict_min_version: "142.0" },
+    },
     icons: { "32": "icon.svg" },
     permissions: [
       "storage",
@@ -104,7 +121,7 @@ export default defineConfig({
     // bookmarks toolbar on macOS; Alt+Shift+B and Control+Shift+B are free.
     // Users change or clear these in about:addons → Manage Extension Shortcuts.
     commands: {
-      _execute_sidebar_action: {
+      "_execute_sidebar_action": {
         suggested_key: { default: "Alt+Shift+B", mac: "MacCtrl+Shift+B" },
         description: "Open or close the bside sidebar",
       },
