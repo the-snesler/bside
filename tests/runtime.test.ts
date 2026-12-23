@@ -467,6 +467,38 @@ describe("BackgroundRuntime: memory", () => {
     });
     expect(other.received.some((event) => event.type === "workspace.image.loaded")).toBe(false);
   });
+
+  it("serves the open session's workspace files of any kind to save, for the requesting sidebar only", async () => {
+    const hub = new SidebarHub();
+    const runtime = new BackgroundRuntime(hub, { provider: new FakeProvider(), tabControllerFactory: unsupportedPageTabControllerFactory });
+    hub.delegate = runtime;
+    const sessionId = (await runtime.getSnapshot()).conversation.id;
+    const store = workspaceStore(sessionId);
+    await store.write({ slot: 0, path: "/workspace/transcript.txt", kind: "text", content: "héllo" });
+    await store.write({ slot: 1, path: "/workspace/doc.pdf", kind: "binary", mimeType: "application/pdf", data: "JVBERi0=", bytes: 5 });
+    await store.write({ slot: 2, path: "/workspace/uploads/My_Report.csv", kind: "upload", name: "My Report.csv", mimeType: "text/csv", data: "YSxi", bytes: 3, text: true });
+    await store.write({ slot: 3, path: "/workspace/downloads/data.json", kind: "download", name: "data (1).json", mimeType: "application/json", data: "e30=", bytes: 2, text: true, url: "https://example.com/data.json" });
+    const file = (path: string, session = sessionId) => runtime.handleCommand({ v: 1, id: crypto.randomUUID(), type: "workspace.file", sessionId: session, path });
+    expect(await file("/workspace/transcript.txt")).toEqual({ workspaceFile: { ok: true, name: "transcript.txt", mimeType: "text/plain;charset=utf-8", data: "aMOpbGxv" } });
+    expect(await file("/workspace/doc.pdf")).toEqual({ workspaceFile: { ok: true, name: "doc.pdf", mimeType: "application/pdf", data: "JVBERi0=" } });
+    expect(await file("/workspace/uploads/My_Report.csv")).toEqual({ workspaceFile: { ok: true, name: "My Report.csv", mimeType: "text/csv", data: "YSxi" } });
+    expect(await file("/workspace/downloads/data.json")).toEqual({ workspaceFile: { ok: true, name: "data (1).json", mimeType: "application/json", data: "e30=" } });
+    expect(await file("/workspace/gone.txt")).toEqual({ workspaceFile: { ok: false, reason: "missing" } });
+    expect(await file("/workspace/transcript.txt", "another-session")).toEqual({ workspaceFile: { ok: false, reason: "session" } });
+
+    const [asking, other] = [fakePort(), fakePort()];
+    await attachView(hub, asking);
+    await attachView(hub, other);
+    await asking.send({ v: 1, id: "file", type: "workspace.file", sessionId, path: "/workspace/transcript.txt" });
+    for (const path of ["/workspace/../transcript.txt", "/memory/a.md", "https://example.com/a.txt"]) {
+      await asking.send({ v: 1, id: path, type: "workspace.file", sessionId, path });
+    }
+    await vi.waitFor(() => expect(asking.received.filter((event) => event.type === "workspace.file.loaded")).toHaveLength(1));
+    expect(asking.received.find((event) => event.type === "workspace.file.loaded")?.payload).toEqual({
+      requestId: "file", result: { ok: true, name: "transcript.txt", mimeType: "text/plain;charset=utf-8", data: "aMOpbGxv" },
+    });
+    expect(other.received.some((event) => event.type === "workspace.file.loaded")).toBe(false);
+  });
 });
 
 class FakeProvider implements ProviderAdapter {

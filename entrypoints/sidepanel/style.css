@@ -1322,9 +1322,22 @@ summary.trace__line:focus-visible .trace__chevron,
 .markdown p {
   margin: 0 0 12px;
 }
-.markdown a {
+.markdown a,
+.markdown__file-link {
   color: var(--accent);
   text-underline-offset: 3px;
+}
+.markdown__file-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.markdown__file-link[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.7;
 }
 .markdown ul,
 .markdown ol {

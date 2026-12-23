@@ -91,6 +91,7 @@ import {
 import type { RunStatus } from "@/lib/storage";
 import { validatePromptText, validateSessionTitle, VIEWABLE_IMAGE_TYPES } from "@/lib/validation";
 import type { ContextArtifact } from "@/lib/domain/tools";
+import { bytesToBase64 } from "@/lib/domain/pdf";
 import type { Conversation, ConversationItem, ConversationSummary, QueuedMessage, UserMessageItem } from "@/lib/domain/conversation";
 import { isTurnStart, MAX_QUEUED_MESSAGES, PROMPT_MENTION_PATTERN, retentionCutoff } from "@/lib/domain/conversation";
 import { buildRunDigest } from "@/lib/domain/run-digest";
@@ -1353,6 +1354,17 @@ export class BackgroundRuntime {
       return { workspaceImage: file && file.kind !== "text" && VIEWABLE_IMAGE_TYPES.includes(file.mimeType)
         ? { ok: true, mimeType: file.mimeType, data: file.data }
         : { ok: false, reason: "missing" } };
+    }
+    if (command.type === "workspace.file") {
+      // The user saving a file a model answer links to: only this view's session, a read, never a run effect.
+      if (command.sessionId !== await this.#sessionOf(view)) return { workspaceFile: { ok: false, reason: "session" } };
+      const file = (await loadWorkspaceFiles(command.sessionId)).find((entry) => entry.path === command.path);
+      if (!file) return { workspaceFile: { ok: false, reason: "missing" } };
+      const base = command.path.slice(command.path.lastIndexOf("/") + 1);
+      return { workspaceFile: file.kind === "text"
+        ? { ok: true, name: base, mimeType: "text/plain;charset=utf-8", data: bytesToBase64(new TextEncoder().encode(file.content)) }
+        // Attached and downloaded files keep their original (cleaned) name; the record's type, never the path's.
+        : { ok: true, name: file.kind === "binary" ? base : file.name, mimeType: file.mimeType, data: file.data } };
     }
     if (command.type === "session.list") return { sessions: await this.#listedSessions() };
     if (command.type === "session.create" || command.type === "session.open" || command.type === "session.delete" ||

@@ -415,3 +415,24 @@ describe("SidebarHub: views", () => {
     } finally { query.mockRestore(); }
   });
 });
+
+describe("SidebarHub: failed commands", () => {
+  it("logs a command whose handler threw and answers a waiting sidebar with a safe failure", async () => {
+    const hub = hubWithSnapshot();
+    hub.delegate!.handleCommand = async () => { throw new Error("storage broke"); };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const port = await connect(hub);
+    await port.send({ v: 1, id: "file", type: "workspace.file", sessionId: "open", path: "/workspace/a.txt" });
+    await port.send({ v: 1, id: "img", type: "workspace.image", sessionId: "open", path: "/workspace/a.png" });
+    await port.send({ v: 1, id: "undo", type: "memory.undo", changeIds: ["c1"] });
+    await port.send({ v: 1, id: "list", type: "skills.list" });
+    expect(port.received.map((event) => [event.type, event.payload])).toEqual([
+      ["workspace.file.loaded", { requestId: "file", result: { ok: false, reason: "unavailable" } }],
+      ["workspace.image.loaded", { requestId: "img", result: { ok: false, reason: "unavailable" } }],
+      ["memory.undone", { requestId: "undo", undone: [], error: "The change could not be undone." }],
+    ]);
+    expect(errors.mock.calls.map((call) => call[0])).toEqual(["workspace.file", "workspace.image", "memory.undo", "skills.list"].map((type) => `[bside] Sidebar command ${type} failed:`));
+    expect(JSON.stringify(port.received)).not.toContain("storage broke");
+    errors.mockRestore();
+  });
+});
