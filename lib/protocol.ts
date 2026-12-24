@@ -678,6 +678,13 @@ export type SidebarCommand =
    * the model. Answered with `workspace.image.loaded` to the requesting sidebar only.
    */
   | { v: 1; id: string; type: "workspace.image"; sessionId: string; path: string }
+  /**
+   * Reads one of this view's session's `/workspace` files of any kind so the
+   * user can save it from a model Markdown link to it. Not a run effect and
+   * never sent to the model. Answered with `workspace.file.loaded` to the
+   * requesting sidebar only.
+   */
+  | { v: 1; id: string; type: "workspace.file"; sessionId: string; path: string }
   /** Exports one session with its scratch files; run diagnostics, model input, and tool output are included only for the latest run's session. Answered with `context.exported` to the requesting sidebar only. */
   | { v: 1; id: string; type: "context.export"; sessionId: string }
   /**
@@ -779,7 +786,12 @@ export type HelpOutcome = "done" | "unable";
 /** A `/workspace` image's base64 bytes, or why there are none (another session, no such image file). */
 export type WorkspaceImageReply =
   | { ok: true; mimeType: string; data: string }
-  | { ok: false; reason: "session" | "missing" };
+  | { ok: false; reason: "session" | "missing" | "unavailable" };
+
+/** A `/workspace` file to save: the name to save it as, its type, and its bytes as base64 (a text file's as UTF-8). */
+export type WorkspaceFileReply =
+  | { ok: true; name: string; mimeType: string; data: string }
+  | { ok: false; reason: "session" | "missing" | "unavailable" };
 
 const isAskId = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 64;
 const isContentIds = (value: unknown): value is string[] => Array.isArray(value) && value.length <= MCP_CONTENT_LIMITS.attachments && value.every(isAskId) && new Set(value).size === value.length;
@@ -901,6 +913,7 @@ export type SidebarEvent =
   /** The change ids undone, and a safe `error` for any that were not. */
   | EventBase<"memory.undone", { requestId: string; undone: string[]; error: string | null }>
   | EventBase<"workspace.image.loaded", { requestId: string; result: WorkspaceImageReply }>
+  | EventBase<"workspace.file.loaded", { requestId: string; result: WorkspaceFileReply }>
   | EventBase<"state.snapshot", RuntimeSnapshot>
   | EventBase<"session.listed", { sessions: ConversationSummary[] }>
   /** The active tab of this view's window, whenever its attachability changes; sent only to that window's views. */
@@ -976,6 +989,7 @@ export function isSidebarCommand(value: unknown): value is SidebarCommand {
       candidate.changeIds.every((id) => typeof id === "string" && id.length > 0 && id.length <= 64);
   }
   if (candidate.type === "workspace.image") return isSessionId(candidate.sessionId) && isWorkspacePath(candidate.path) && isViewableImagePath(candidate.path);
+  if (candidate.type === "workspace.file") return isSessionId(candidate.sessionId) && isWorkspacePath(candidate.path);
   if (candidate.type === "context.export") return isSessionId(candidate.sessionId);
   if (candidate.type === "session.create" || candidate.type === "session.list") return true;
   if (candidate.type === "session.open" || candidate.type === "session.popOut") return isSessionId(candidate.sessionId);

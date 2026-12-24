@@ -23,7 +23,8 @@
  */
 
 import type { McpContentChoice, McpContentSnapshot } from "@/lib/domain/mcp-content";
-import type { McpContentReply, WorkspaceImageReply } from "@/lib/protocol";
+import type { McpContentReply, WorkspaceFileReply, WorkspaceImageReply } from "@/lib/protocol";
+import { base64ToBytes } from "@/lib/domain/pdf";
 import { ATTACHMENT_LIMITS, type AttachmentPrepareResult } from "@/lib/domain/attachments";
 import { attachedFileName, checkFiles, fileToBase64, type FileSource, type PendingFile } from "@/lib/ui/attachments";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
@@ -131,10 +132,26 @@ export interface BackgroundActions {
   undoMemory(changeIds: string[]): void;
   /** One of the open session's `/workspace` images, for model Markdown that shows it. */
   loadWorkspaceImage(sessionId: string, path: string): Promise<WorkspaceImageLoad>;
+  /** Saves one of the open session's `/workspace` files to the user's Downloads, for a model Markdown link to it. */
+  saveWorkspaceFile(sessionId: string, path: string): Promise<WorkspaceFileLoad>;
 }
 
-/** A workspace image as the background answered, or `unavailable` when the sidebar got no answer. */
+/** A workspace image as the background answered (`unavailable` when it failed to read it), or `unavailable` when the sidebar got no answer. */
 export type WorkspaceImageLoad = WorkspaceImageReply | { ok: false; reason: "unavailable" };
+/** Whether a workspace file was handed to Firefox to save, as the background answered, or `unavailable` without an answer. */
+export type WorkspaceFileLoad = { ok: true } | Extract<WorkspaceFileReply, { ok: false }> | { ok: false; reason: "unavailable" };
+
+/** Hands a Blob to Firefox's downloads through a temporary `<a download>`. */
+function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 /** Ended runs remembered so a late duplicate of their events is not mistaken for a new run. */
 const ENDED_RUNS_REMEMBERED = 32;
@@ -241,6 +258,7 @@ export function useBackground(mode: SurfaceMode = "sidebar"): BackgroundState & 
   const contentRequests = useRef(new Map<string, (reply: McpContentReply) => void>());
   const imageRequests = useRef(new Map<string, (reply: WorkspaceImageLoad) => void>());
   const imageCache = useRef(new Map<string, Promise<WorkspaceImageLoad>>());
+  const workspaceFileRequests = useRef(new Map<string, (reply: WorkspaceFileReply) => void>());
   const conversationIdRef = useRef("");
   /** Whether a `session.listed` has come, so `sessions` is the background's list rather than the initial empty one. */
   const sessionsListedRef = useRef(false);
@@ -352,6 +370,11 @@ export function useBackground(mode: SurfaceMode = "sidebar"): BackgroundState & 
         changeFiles((files) => files.some((file) => file.id !== null && ids.includes(file.id)) ? files.filter((file) => file.id === null || !ids.includes(file.id)) : files);
         return;
       }
+      if (event.type === "workspace.file.loaded") {
+        workspaceFileRequests.current.get(event.payload.requestId)?.(event.payload.result);
+        workspaceFileRequests.current.delete(event.payload.requestId);
+        return;
+      }
       if (event.type === "workspace.image.loaded") {
         imageRequests.current.get(event.payload.requestId)?.(event.payload.result);
         imageRequests.current.delete(event.payload.requestId);
@@ -365,14 +388,7 @@ export function useBackground(mode: SurfaceMode = "sidebar"): BackgroundState & 
       if (event.type === "context.exported") {
         if (event.payload.requestId !== exportRequestRef.current) return;
         exportRequestRef.current = null;
-        const url = URL.createObjectURL(new Blob([event.payload.markdown], { type: "text/markdown;charset=utf-8" }));
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = event.payload.filename;
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        saveBlob(new Blob([event.payload.markdown], { type: "text/markdown;charset=utf-8" }), event.payload.filename);
         return;
       }
       if (event.type === "siteNote.loaded" || event.type === "siteNote.saved") {
@@ -494,6 +510,18 @@ export function useBackground(mode: SurfaceMode = "sidebar"): BackgroundState & 
     void request.then((reply) => { if (!reply.ok && imageCache.current.get(key) === request) imageCache.current.delete(key); });
     return request;
   }, []);
+  const saveWorkspaceFile = useCallback<BackgroundActions["saveWorkspaceFile"]>((sessionId, path) => new Promise((resolve) => {
+    if (!portRef.current) { resolve({ ok: false, reason: "unavailable" }); return; }
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => { workspaceFileRequests.current.delete(id); resolve({ ok: false, reason: "unavailable" }); }, 15_000);
+    workspaceFileRequests.current.set(id, (reply) => {
+      clearTimeout(timer);
+      if (!reply.ok) { resolve(reply); return; }
+      saveBlob(new Blob([base64ToBytes(reply.data) as Uint8Array<ArrayBuffer>], { type: reply.mimeType }), reply.name);
+      resolve({ ok: true });
+    });
+    portRef.current.postMessage({ v: 1, id, type: "workspace.file", sessionId, path } satisfies SidebarCommand);
+  }), []);
   const listMcpContent: BackgroundActions["listMcpContent"] = async kind => {
     const result = await requestContent({ v: 1, id: crypto.randomUUID(), type: "mcp.content.list", kind, sessionId: conversationIdRef.current });
     if (!result.ok) throw new Error(result.error.message);
@@ -650,7 +678,7 @@ export function useBackground(mode: SurfaceMode = "sidebar"): BackgroundState & 
     ...state, sendPrompt, steer, removeQueued, sendQueued, retryRun, cancelRun, approveAction, denyAction, resolveHelp, newChat, popOut, listSessions, openSession, renameSession, pinSession,
     listMcpContent, prepareMcpContent, dismissMcpContent, attachFiles, removeFile, clearFileNotice,
     dismissAsk: (askId: string) => portRef.current?.postMessage({ v: 1, id: crypto.randomUUID(), type: "ask.dismiss", askId } satisfies SidebarCommand),
-    deleteSession, downloadContext, rememberSite, saveSiteNote, closeSiteNote, undoMemory, loadWorkspaceImage, listTabs, listSkills: () => portRef.current?.postMessage({ v: 1, id: crypto.randomUUID(), type: "skills.list" } satisfies SidebarCommand), focusTab, closeAgentTabs, watchTab, unwatchTab, takeOverTab, saveSettings, savePermissionMode,
+    deleteSession, downloadContext, rememberSite, saveSiteNote, closeSiteNote, undoMemory, loadWorkspaceImage, saveWorkspaceFile, listTabs, listSkills: () => portRef.current?.postMessage({ v: 1, id: crypto.randomUUID(), type: "skills.list" } satisfies SidebarCommand), focusTab, closeAgentTabs, watchTab, unwatchTab, takeOverTab, saveSettings, savePermissionMode,
   };
 }
 

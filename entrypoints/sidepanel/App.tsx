@@ -139,6 +139,7 @@ export function App(props: RenderableProps<{ mode?: SurfaceMode }>) {
     memoryUndo,
     undoMemory,
     loadWorkspaceImage,
+    saveWorkspaceFile,
     ask: windowAsk,
     dismissAsk,
     focusVersion,
@@ -173,7 +174,7 @@ export function App(props: RenderableProps<{ mode?: SurfaceMode }>) {
     provider.models.find((model) => model.id === settings.modelId) ??
     provider.models[0];
   const turns = buildTurns(conversation.items, runHere);
-  const images = useMemo(() => ({ sessionId: conversation.id, load: loadWorkspaceImage }), [conversation.id, loadWorkspaceImage]);
+  const images = useMemo(() => ({ sessionId: conversation.id, load: loadWorkspaceImage, save: saveWorkspaceFile }), [conversation.id, loadWorkspaceImage, saveWorkspaceFile]);
   const pendingApproval = hereRun?.pendingApproval ?? null;
   const pendingHelp = hereRun?.pendingHelp ?? null;
   // An untouched new chat (never listed in history) cannot be popped out.

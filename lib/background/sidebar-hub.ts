@@ -89,7 +89,16 @@ export interface SidebarHubDelegate {
   releaseOwner?(owner: object): void;
   handleCommand(command: SidebarCommand, owner?: object): Promise<{ markdown: string; filename: string } | { tabs: TabMention[] } | { skills: SkillSummary[] } | { sessions: ConversationSummary[] } |
     { origin: string | null; note: SiteNote | null } | { note: SiteNote | null; error: string | null } | { undone: string[]; error: string | null } | { contentReply: import("@/lib/protocol").McpContentReply } |
-    { workspaceImage: import("@/lib/protocol").WorkspaceImageReply } | { attachmentReply: AttachmentPrepareResult } | void>;
+    { workspaceImage: import("@/lib/protocol").WorkspaceImageReply } | { workspaceFile: import("@/lib/protocol").WorkspaceFileReply } | { attachmentReply: AttachmentPrepareResult } | void>;
+}
+
+/** The safe answer to a request whose handler threw, for the commands whose sidebar awaits one. */
+function failedReply(message: SidebarCommand): Awaited<ReturnType<SidebarHubDelegate["handleCommand"]>> {
+  if (message.type === "attachment.prepare") return { attachmentReply: { error: "The file could not be attached." } };
+  if (message.type === "siteNote.save") return { note: null, error: "The note could not be saved." };
+  if (message.type === "memory.undo") return { undone: [], error: "The change could not be undone." };
+  if (message.type === "workspace.image") return { workspaceImage: { ok: false, reason: "unavailable" } };
+  if (message.type === "workspace.file") return { workspaceFile: { ok: false, reason: "unavailable" } };
 }
 
 /** A buffered event and its place among every run's events. */
@@ -324,7 +333,14 @@ export class SidebarHub {
       await this.#handleSubscribe(port, connection, message.lastSeq);
       return;
     }
-    const result = await this.delegate.handleCommand(message, port);
+    let result: Awaited<ReturnType<SidebarHubDelegate["handleCommand"]>>;
+    try {
+      result = await this.delegate.handleCommand(message, port);
+    } catch (error) {
+      // Logged here, and a sidebar awaiting an answer gets a safe failure instead of waiting out its timeout.
+      console.error(`[bside] Sidebar command ${message.type} failed:`, error);
+      result = failedReply(message);
+    }
     if (result && "contentReply" in result) port.postMessage({
       v: 1, type: "mcp.content.reply", runId: null, conversationId: "sessionId" in message ? message.sessionId ?? null : null, seq: 0, at: Date.now(), payload: { requestId: message.id, result: result.contentReply },
     } satisfies SidebarEvent);
@@ -351,6 +367,9 @@ export class SidebarHub {
     } satisfies SidebarEvent);
     if (message.type === "workspace.image" && result && "workspaceImage" in result) port.postMessage({
       v: 1, type: "workspace.image.loaded", runId: null, conversationId: message.sessionId, seq: 0, at: Date.now(), payload: { requestId: message.id, result: result.workspaceImage },
+    } satisfies SidebarEvent);
+    if (message.type === "workspace.file" && result && "workspaceFile" in result) port.postMessage({
+      v: 1, type: "workspace.file.loaded", runId: null, conversationId: message.sessionId, seq: 0, at: Date.now(), payload: { requestId: message.id, result: result.workspaceFile },
     } satisfies SidebarEvent);
     if (message.type === "context.export" && result && "markdown" in result) port.postMessage({
       v: 1, type: "context.exported", runId: null, conversationId: null, seq: 0, at: Date.now(),

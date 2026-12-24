@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => { Object.defineProperty(document, "compatMode", { value: "CSS1Compat", configurable: true }); });
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
-import { Markdown, workspaceImagePath, type MarkdownImages } from "@/lib/ui/Markdown";
+import { Markdown, workspaceFilePath, workspaceImagePath, type MarkdownImages } from "@/lib/ui/Markdown";
 import { normalizeMathDelimiters } from "@/lib/ui/markdown-math";
 import { isSidebarCommand } from "@/lib/protocol";
 
@@ -75,6 +75,28 @@ describe("Markdown", () => {
     expect(page.textContent).toContain("[Image: Doc]");
   });
 
+  it("turns links to the session's workspace files into save buttons, never navigation", async () => {
+    const load = vi.fn();
+    const save = vi.fn(async (_sessionId: string, path: string) =>
+      path === "/workspace/transcript.txt" ? { ok: true as const } : { ok: false as const, reason: "missing" as const });
+    const page = await mount("[Download the transcript](sandbox:/workspace/transcript.txt), [gone](/workspace/gone.md), [site](https://example.com/a), [bad](javascript:alert(1)), [up](/workspace/../a.txt)", { sessionId: "s1", load, save });
+    const buttons = page.querySelectorAll("button.markdown__file-link");
+    expect([...buttons].map((button) => button.textContent)).toEqual(["Download the transcript", "gone"]);
+    expect([...page.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual(["https://example.com/a"]);
+    expect(page.querySelector("[href^='javascript'], [href^='/workspace'], [href^='sandbox']")).toBeNull();
+    await act(async () => { (buttons[0] as HTMLButtonElement).click(); (buttons[1] as HTMLButtonElement).click(); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(save.mock.calls).toEqual([["s1", "/workspace/transcript.txt"], ["s1", "/workspace/gone.md"]]);
+    expect(page.textContent).toContain("[/workspace/gone.md no longer exists]");
+    expect(page.textContent).not.toContain("transcript.txt no longer exists");
+  });
+
+  it("keeps workspace links as text without a way to save them", async () => {
+    const page = await mount("[notes](/workspace/notes.md)");
+    expect(page.querySelector("a, button")).toBeNull();
+    expect(page.textContent).toBe("notes");
+  });
+
   it("keeps placeholders without an image source", async () => {
     const page = await mount("![Shot](/workspace/a.png)");
     expect(page.querySelector("img")).toBeNull();
@@ -91,6 +113,27 @@ describe("workspace image references", () => {
     for (const url of ["/workspace/a.pdf", "/workspace/a.md", "/workspace/../a.png", "https://x.example/a.png", "data:image/png;base64,AA", "/tmp/a.png"]) {
       expect(workspaceImagePath(url)).toBeNull();
     }
+  });
+
+  it("normalizes workspace file links of any type", () => {
+    expect(workspaceFilePath("/workspace/a.txt")).toBe("/workspace/a.txt");
+    expect(workspaceFilePath("sandbox:/workspace/downloads/a.json")).toBe("/workspace/downloads/a.json");
+    expect(workspaceFilePath("workspace:notes.md")).toBe("/workspace/notes.md");
+    expect(workspaceFilePath("/workspace/my%20file.csv")).toBeNull(); // a space is not a workspace path character
+    expect(workspaceFilePath("/workspace/a%2Eb.txt")).toBe("/workspace/a.b.txt");
+    for (const url of ["/workspace/../a.txt", "/workspace/%2E%2E/a.txt", "/memory/a.md", "/skills/a.md", "https://x.example/a.txt", "/workspace/%E0%A4%A"]) {
+      expect(workspaceFilePath(url)).toBeNull();
+    }
+  });
+
+  it("validates the sidebar's workspace.file command", () => {
+    const command = (path: unknown, sessionId: unknown = "s1") => isSidebarCommand({ v: 1, id: "r", type: "workspace.file", sessionId, path });
+    expect(command("/workspace/a.txt")).toBe(true);
+    expect(command("/workspace/uploads/a.bin")).toBe(true);
+    expect(command("/workspace/../a.txt")).toBe(false);
+    expect(command("/memory/a.md")).toBe(false);
+    expect(command("/workspace/a.txt", "")).toBe(false);
+    expect(command(42)).toBe(false);
   });
 
   it("validates the sidebar's workspace.image command", () => {
